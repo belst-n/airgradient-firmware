@@ -11,9 +11,23 @@ int main() {
     assert(senseairFrame::decode(reply, 7, 4) == 1000);
     assert(senseairFrame::decode(reply, 6, 4) == -1);
     assert(senseairFrame::decode(reply, 7, 3) == -1);
+    const uint8_t abcRequest[] = {0xfe, 3, 0, 31, 0, 1};
+    assert(senseairFrame::crc(abcRequest, 6) == 0xc3a1);
+    reply[1] = 3;
+    reply[3] = 0;
+    reply[4] = 180;
+    uint16_t abcCheck = senseairFrame::crc(reply, 5);
+    reply[5] = abcCheck;
+    reply[6] = abcCheck >> 8;
+    assert(senseairFrame::decode(reply, 7, 3) == 180);
+    reply[4] = 0;
+    abcCheck = senseairFrame::crc(reply, 5);
+    reply[5] = abcCheck;
+    reply[6] = abcCheck >> 8;
+    assert(senseairFrame::decode(reply, 7, 3) == 0);
     for (int i = 0; i < 7; ++i) {
         reply[i] ^= 1;
-        assert(senseairFrame::decode(reply, 7, 4) == -1);
+        assert(senseairFrame::decode(reply, 7, 3) == -1);
         reply[i] ^= 1;
     }
 }

@@ -754,19 +754,31 @@ int AirGradient::getCO2(int numberOfSamplesToTake) {
 }
 
 // <<>>
-int AirGradient::getCO2_Raw() {
-  while (_SoftSerial_CO2->available()) _SoftSerial_CO2->read();
-  const byte request[] = {0xfe, 4, 0, 3, 0, 1, 0xd5, 0xc5};
-  if (_SoftSerial_CO2->write(request, sizeof(request)) != sizeof(request)) return -2;
+static int readS8(SoftwareSerial *port, uint8_t function, uint8_t address) {
+  while (port->available()) port->read();
+  byte request[] = {0xfe, function, 0, address, 0, 1, 0, 0};
+  const uint16_t crc = senseairFrame::crc(request, 6);
+  request[6] = crc & 0xff;
+  request[7] = crc >> 8;
+  if (port->write(request, sizeof(request)) != sizeof(request)) return -2;
 
   byte reply[7];
   int count = 0;
   const unsigned long started = millis();
   while (count < 7 && millis() - started < 500) {
-    if (_SoftSerial_CO2->available()) reply[count++] = _SoftSerial_CO2->read();
+    if (port->available()) reply[count++] = port->read();
     else delay(1);
   }
-  return senseairFrame::decode(reply, count, 4);
+  return senseairFrame::decode(reply, count, function);
+}
+
+int AirGradient::getCO2_Raw() {
+  return readS8(_SoftSerial_CO2, 4, 3);
+}
+
+int AirGradient::abcPeriodHours() {
+  // HR32 at Modbus address 0x001f. Zero disables automatic baseline correction.
+  return readS8(_SoftSerial_CO2, 3, 31);
 }
 
   //END CO2 FUNCTIONS //

@@ -146,6 +146,11 @@ void setup() {
   updateOLED2("Warming Up", "Serial Number:", String(ESP.getChipId(), HEX));
   sgp41.begin(Wire);
   ag.CO2_Init();
+  const int hours = ag.abcPeriodHours();
+  String abc = hours < 0 ? String("Unavailable") : (hours == 0 ? String("Off") : String(hours) + " hours");
+  Serial.println("S8 ABC: " + abc);
+  updateOLED2("CO2 auto baseline", abc, "Read only");
+  delay(5000);
   ag.PMS_Init();
   ag.TMP_RH_Init(0x44);
 }
