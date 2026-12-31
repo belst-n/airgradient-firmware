@@ -43,6 +43,8 @@ CC BY-SA 4.0 Attribution-ShareAlike 4.0 International License
 
 
 #include <U8g2lib.h>
+#include <time.h>
+#include <TZ.h>
 
 AirGradient ag = AirGradient();
 SensirionI2CSgp41 sgp41;
@@ -78,6 +80,10 @@ boolean displayTop = true;
 
 // set to true if you want to connect to wifi. You have 60 seconds to connect. Then it will go into an offline mode.
 boolean connectWIFI=true;
+
+// SH1106 contrast codes. Keep startup dim until the clock synchronizes.
+constexpr uint8_t nightContrast = 8;
+constexpr uint8_t dayContrast = 0xCF;
 
 // CONFIGURATION END
 
@@ -118,6 +124,7 @@ void setup() {
   Serial.begin(115200);
   Serial.println("Hello");
   u8g2.begin();
+  u8g2.setContrast(nightContrast);
   //u8g2.setDisplayRotation(U8G2_R0);
 
   EEPROM.begin(512);
@@ -141,6 +148,7 @@ void setup() {
   if (connectWIFI)
   {
      connectToWifi();
+     configTime(TZ_America_New_York, "pool.ntp.org", "time.nist.gov");
   }
 
   updateOLED2("Warming Up", "Serial Number:", String(ESP.getChipId(), HEX));
@@ -327,9 +335,28 @@ void updateTempHum()
     }
 }
 
+uint8_t contrastForHour(int hour) {
+  return hour >= 9 && hour < 23 ? dayContrast : nightContrast;
+}
+
+void updateContrast() {
+  static uint8_t applied = nightContrast;
+  const time_t now = time(nullptr);
+  struct tm local;
+  // The clock can report 1970 before SNTP has set it.
+  if (now < 1704067200 || !localtime_r(&now, &local)) return;
+
+  const uint8_t requested = contrastForHour(local.tm_hour);
+  if (requested != applied) {
+    u8g2.setContrast(requested);
+    applied = requested;
+  }
+}
+
 void updateOLED() {
    if (currentMillis - previousOled >= oledInterval) {
      previousOled += oledInterval;
+     updateContrast();
 
     String ln3;
     String ln1;
@@ -396,7 +423,7 @@ void sendToServer() {
 }
 
 // Wifi Manager
- void connectToWifi() {
+void connectToWifi() {
    WiFiManager wifiManager;
    //WiFi.disconnect(); //to delete previous saved hotspot
    String HOTSPOT = "AG-" + String(ESP.getChipId(), HEX);
