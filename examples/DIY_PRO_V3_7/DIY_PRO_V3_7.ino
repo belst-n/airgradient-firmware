@@ -29,6 +29,8 @@ CC BY-SA 4.0 Attribution-ShareAlike 4.0 International License
 
 
 #include <AirGradient.h>
+#include "Climate.h"
+room::Climate climate;
 #include <WiFiManager.h>
 #include <ESP8266WiFi.h>
 #include <ESP8266HTTPClient.h>
@@ -112,7 +114,7 @@ int pm25 = 0;
 const int tempHumInterval = 2500;
 unsigned long previousTempHum = 0;
 float temp = 25;
-int hum = 50;
+float hum = 50;
 
 int buttonConfig=4;
 int lastState = LOW;
@@ -165,11 +167,11 @@ void setup() {
 
 void loop() {
   currentMillis = millis();
+  updateTempHum();
   updateTVOC();
   updateOLED();
   updateCo2();
   updatePm25();
-  updateTempHum();
   sendToServer();
   delay(1);
 }
@@ -282,8 +284,8 @@ void updateTVOC() {
   if (currentMillis - previousTVOC < tvocInterval) return;
   previousTVOC = currentMillis;
   uint16_t rawVoc = 0, rawNox = 0;
-  const uint16_t rh = static_cast<uint16_t>(hum * 65535.0f / 100);
-  const uint16_t t = static_cast<uint16_t>((temp + 45) * 65535 / 175);
+  const uint16_t rh = climate.gasHumidity();
+  const uint16_t t = climate.gasTemperature();
   TVOC = NOX = -1;
   if (conditioning_s > 0) {
     --conditioning_s;
@@ -318,15 +320,23 @@ void updatePm25()
     }
 }
 
-void updateTempHum()
-{
-    if (currentMillis - previousTempHum >= tempHumInterval) {
-      previousTempHum += tempHumInterval;
-      TMP_RH result = ag.periodicFetchData();
-      temp = result.t;
-      hum = result.rh;
-      Serial.println(String(temp));
-    }
+void updateTempHum() {
+  if (currentMillis - previousTempHum < tempHumInterval) return;
+  previousTempHum = currentMillis;
+  constexpr uint8_t address = 0x44;
+  Wire.beginTransmission(address);
+  Wire.write(0xe0);
+  Wire.write(0x00);
+  uint8_t bytes[6];
+  int count = 0;
+  if (Wire.endTransmission() == 0 && Wire.requestFrom(address, uint8_t(6)) == 6) {
+    while (count < 6 && Wire.available()) bytes[count++] = Wire.read();
+  }
+  climate.decode(bytes, count);
+  if (climate.valid) {
+    temp = climate.celsius();
+    hum = climate.percent();
+  }
 }
 
 uint8_t contrastForHour(int hour) {
@@ -356,19 +366,19 @@ void updateOLED() {
     String ln1;
 
     if (inUSAQI) {
-      ln1 = "AQI:" + String(PM_TO_AQI_US(pm25)) +  " CO2:" + String(Co2);
+      ln1 = "AQI:" + String(PM_TO_AQI_US(pm25)) +  " CO2:" + (Co2 < 0 ? String("--") : String(Co2));
     } else {
-      ln1 = "PM:" + String(pm25) +  " CO2:" + String(Co2);
+      ln1 = "PM:" + String(pm25) +  " CO2:" + (Co2 < 0 ? String("--") : String(Co2));
     }
 
      String ln2 = "TVOC:" + (TVOC < 0 ? String("--") : String(TVOC)) + " NOX:" + (NOX < 0 ? String("--") : String(NOX));
 
       if (inF) {
-        ln3 = "F:" + String((temp* 9 / 5) + 32) + " H:" + String(hum)+"%";
+        ln3 = "F:" + String((temp* 9 / 5) + 32) + " H:" + String(hum, 1)+"%";
         } else {
-        ln3 = "C:" + String(temp) + " H:" + String(hum)+"%";
+        ln3 = "C:" + String(temp) + " H:" + String(hum, 1)+"%";
        }
-     updateOLED2(ln1, ln2, ln3);
+     updateOLED2(ln1, ln2, climate.valid ? ln3 : String("T/RH unavailable"));
    }
 }
 
@@ -392,8 +402,8 @@ void sendToServer() {
       + (pm25 < 0 ? "" : ", \"pm02\":" + String(pm25))
       + (TVOC < 0 ? "" : ", \"tvoc_index\":" + String(TVOC))
       + (NOX < 0 ? "" : ", \"nox_index\":" + String(NOX))
-      + ", \"atmp\":" + String(temp)
-      + (hum < 0 ? "" : ", \"rhum\":" + String(hum))
+      + (climate.valid ? ", \"atmp\":" + String(temp) : String(""))
+      + (!climate.valid ? "" : ", \"rhum\":" + String(hum))
       + "}";
 
       if(WiFi.status()== WL_CONNECTED){
