@@ -92,8 +92,8 @@ unsigned long previoussendToServer = 0;
 
 const int tvocInterval = 1000;
 unsigned long previousTVOC = 0;
-int TVOC = 0;
-int NOX = 0;
+int TVOC = -1;
+int NOX = -1;
 
 const int co2Interval = 5000;
 unsigned long previousCo2 = 0;
@@ -105,8 +105,8 @@ int pm25 = 0;
 
 const int tempHumInterval = 2500;
 unsigned long previousTempHum = 0;
-float temp = 0;
-int hum = 0;
+float temp = 25;
+int hum = 50;
 
 int buttonConfig=4;
 int lastState = LOW;
@@ -158,6 +158,7 @@ void loop() {
   updatePm25();
   updateTempHum();
   sendToServer();
+  delay(1);
 }
 
 void inConf(){
@@ -264,38 +265,26 @@ void setConfig() {
   // }
 }
 
-void updateTVOC()
-{
- uint16_t error;
-    char errorMessage[256];
-    uint16_t defaultRh = 0x8000;
-    uint16_t defaultT = 0x6666;
-    uint16_t srawVoc = 0;
-    uint16_t srawNox = 0;
-    uint16_t defaultCompenstaionRh = 0x8000;  // in ticks as defined by SGP41
-    uint16_t defaultCompenstaionT = 0x6666;   // in ticks as defined by SGP41
-    uint16_t compensationRh = 0;              // in ticks as defined by SGP41
-    uint16_t compensationT = 0;               // in ticks as defined by SGP41
-
-    delay(1000);
-
-    compensationT = static_cast<uint16_t>((temp + 45) * 65535 / 175);
-    compensationRh = static_cast<uint16_t>(hum * 65535 / 100);
-
-    if (conditioning_s > 0) {
-        error = sgp41.executeConditioning(compensationRh, compensationT, srawVoc);
-        conditioning_s--;
-    } else {
-        error = sgp41.measureRawSignals(compensationRh, compensationT, srawVoc,
-                                        srawNox);
-    }
-
-    if (currentMillis - previousTVOC >= tvocInterval) {
-      previousTVOC += tvocInterval;
-      TVOC = voc_algorithm.process(srawVoc);
-      NOX = nox_algorithm.process(srawNox);
-      Serial.println(String(TVOC));
-    }
+void updateTVOC() {
+  if (currentMillis - previousTVOC < tvocInterval) return;
+  previousTVOC = currentMillis;
+  uint16_t rawVoc = 0, rawNox = 0;
+  const uint16_t rh = static_cast<uint16_t>(hum * 65535.0f / 100);
+  const uint16_t t = static_cast<uint16_t>((temp + 45) * 65535 / 175);
+  TVOC = NOX = -1;
+  if (conditioning_s > 0) {
+    --conditioning_s;
+    if (sgp41.executeConditioning(rh, t, rawVoc)) Serial.println("SGP41 conditioning error");
+    return;
+  }
+  if (sgp41.measureRawSignals(rh, t, rawVoc, rawNox)) {
+    Serial.println("SGP41 measurement error");
+    return;
+  }
+  TVOC = voc_algorithm.process(rawVoc);
+  NOX = nox_algorithm.process(rawNox);
+  if (TVOC == 0) TVOC = -1;
+  if (NOX == 0) NOX = -1;
 }
 
 void updateCo2()
@@ -340,7 +329,7 @@ void updateOLED() {
       ln1 = "PM:" + String(pm25) +  " CO2:" + String(Co2);
     }
 
-     String ln2 = "TVOC:" + String(TVOC) + " NOX:" + String(NOX);
+     String ln2 = "TVOC:" + (TVOC < 0 ? String("--") : String(TVOC)) + " NOX:" + (NOX < 0 ? String("--") : String(NOX));
 
       if (inF) {
         ln3 = "F:" + String((temp* 9 / 5) + 32) + " H:" + String(hum)+"%";
