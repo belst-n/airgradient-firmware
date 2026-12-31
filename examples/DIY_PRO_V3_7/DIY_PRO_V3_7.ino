@@ -396,7 +396,7 @@ void sendToServer() {
 }
 
 // Wifi Manager
- void connectToWifi() {
+void connectToWifi() {
    WiFiManager wifiManager;
    //WiFi.disconnect(); //to delete previous saved hotspot
    String HOTSPOT = "AG-" + String(ESP.getChipId(), HEX);
