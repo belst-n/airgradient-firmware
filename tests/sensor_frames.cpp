@@ -36,5 +36,3 @@ int main() {
     assert(!climate.valid);
     puts("Passed S8 and SHT3x frame tests");
 }
-
-
