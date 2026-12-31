@@ -254,6 +254,7 @@ class AirGradient
     void CO2_Init(int,int,int);
     int getCO2(int numberOfSamplesToTake = 5);
     int getCO2_Raw();
+    int abcPeriodHours();
     SoftwareSerial *_SoftSerial_CO2;
 
     //CO2 VARIABLES PUBLIC END
