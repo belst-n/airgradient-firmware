@@ -6,6 +6,7 @@
 
 // include this library's description file
 #include "AirGradient.h"
+#include "S8Frame.h"
 
 // include description files for other libraries used (if any)
 #include <SoftwareSerial.h>
@@ -754,48 +755,21 @@ int AirGradient::getCO2(int numberOfSamplesToTake) {
 
 // <<>>
 int AirGradient::getCO2_Raw() {
+  while (_SoftSerial_CO2->available()) _SoftSerial_CO2->read();
+  const byte request[] = {0xfe, 4, 0, 3, 0, 1, 0xd5, 0xc5};
+  if (_SoftSerial_CO2->write(request, sizeof(request)) != sizeof(request)) return -2;
 
-  while(_SoftSerial_CO2->available())  // flush whatever we might have
-      _SoftSerial_CO2->read();
-
-  const byte CO2Command[] = {0XFE, 0X04, 0X00, 0X03, 0X00, 0X01, 0XD5, 0XC5};
-  byte CO2Response[] = {0,0,0,0,0,0,0};
-  int datapos = -1;
-
-  const int commandSize = 8;
-  const int responseSize = 7;
-
-  int numberOfBytesWritten = _SoftSerial_CO2->write(CO2Command, commandSize);
-
-  if (numberOfBytesWritten != commandSize) {
-    // failed to write request
-    return -2;
+  byte reply[7];
+  int count = 0;
+  const unsigned long started = millis();
+  while (count < 7 && millis() - started < 500) {
+    if (_SoftSerial_CO2->available()) reply[count++] = _SoftSerial_CO2->read();
+    else delay(1);
   }
-
-  // attempt to read response
-  int timeoutCounter = 0;
-  while (_SoftSerial_CO2->available() < responseSize) {
-      timeoutCounter++;
-      if (timeoutCounter > 10) {
-        // timeout when reading response
-        return -3;
-      }
-      delay(50);
-  }
-
-  // we have 7 bytes ready to be read
-  for (int i=0; i < responseSize; i++) {
-    CO2Response[i] = _SoftSerial_CO2->read();
-            if ((CO2Response[i] == 0xFE) && (datapos == -1)){
-				datapos = i;
-			}
-            Serial.print (CO2Response[i],HEX);
-			Serial.print (":");
-  }
- return CO2Response[datapos + 3]*256 + CO2Response[datapos + 4];
+  return senseairFrame::decode(reply, count, 4);
 }
 
-//END CO2 FUNCTIONS //
+  //END CO2 FUNCTIONS //
 
 //START MHZ19 FUNCTIONS //
 void AirGradient::MHZ19_Init(uint8_t type) {
