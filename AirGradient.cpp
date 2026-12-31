@@ -433,8 +433,8 @@ TMP_RH AirGradient::periodicFetchData() //
   TMP_RH_ErrorCode error = writeCommand(SHT3XD_CMD_FETCH_DATA);
   if (error == SHT3XD_NO_ERROR){
     result = readTemperatureAndHumidity();
-    sprintf(result.t_char,"%d", result.t);
-    sprintf(result.rh_char,"%f", result.rh);
+    snprintf(result.t_char, sizeof(result.t_char), "%.2f", result.t);
+    snprintf(result.rh_char, sizeof(result.rh_char), "%d", result.rh);
 
     return result;
   }
